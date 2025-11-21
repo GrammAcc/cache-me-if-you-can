@@ -2,6 +2,28 @@ defmodule CacheMeIfYouCan.LiveViewCache do
   @moduledoc """
   This module provides reactive caching for a LiveView process.
 
+  To enable reactive properties, simply `use CacheMeIfYouCan.LiveViewCache` from
+  a LiveView module.
+
+  > #### Important {: .info}
+  >
+  > The `LiveViewCache` must be `use`d **AFTER** the `LiveView` behavior or the `on_mount/1` hook
+  > that sets up the reactive cache will not be registered.
+  >
+  > Good:
+  >
+  > ```elixir
+  > use Phoenix.LiveView
+  > use CacheMeIfYouCan.LiveViewCache
+  > ```
+  >
+  > Bad:
+  > ```elixir
+  > use CacheMeIfYouCan.LiveViewCache
+  > use Phoenix.LiveView
+  > ```
+
+
   ## Quickstart Example
 
   ```elixir
@@ -16,6 +38,7 @@ defmodule CacheMeIfYouCan.LiveViewCache do
       use Phoenix.LiveView
 
       # We have to `use` the `LiveViewCache` in order to initialize the `@reactive_cache`s.
+      # This must come after the `use Phoenix.LiveView` call or the on_mount hook will not be registered.
       use CacheMeIfYouCan.LiveViewCache
 
       # Configure the cached/computed properties and their deps at compile-time.
@@ -152,7 +175,7 @@ defmodule CacheMeIfYouCan.LiveViewCache do
   ```
   """
 
-  import Phoenix.LiveView, only: [connected?: 1]
+  import Phoenix.LiveView, only: [on_mount: 1, connected?: 1]
   import Phoenix.Component, only: [assign: 3, assign_new: 3]
   alias Phoenix.LiveView.Socket
 
@@ -241,7 +264,7 @@ defmodule CacheMeIfYouCan.LiveViewCache do
   This works best if the `t:reactive_callback/0` functions configured in the
   `t:reactive_socket/0` are async, which is generally always preferable.
 
-  > #### Note on Streams {: .warning}
+  > #### Note on Streams {: .info}
   >
   > If you need to configure a stream for a computed property via
   > `Phoenix.LiveView.stream_configure/3`, the `stream_configure/3` call must come

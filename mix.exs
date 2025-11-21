@@ -41,16 +41,9 @@ defmodule CacheMeIfYouCan.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:phoenix_live_view, "~> 1.0"},
+      {:phoenix_live_view, "~> 1.1"},
       {:freedom_formatter, ">= 2.1.3", only: [:dev, :test]},
-      {:ex_doc, "~> 0.39", only: [:dev]},
-    ]
-  end
-
-  def cli do
-    [
-      default_env: :dev,
-      preferred_envs: ["hex.publish": :prod],
+      {:ex_doc, "~> 0.39", only: [:dev], runtime: false},
     ]
   end
 end
