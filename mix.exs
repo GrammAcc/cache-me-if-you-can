@@ -4,7 +4,7 @@ defmodule CacheMeIfYouCan.MixProject do
   def project do
     [
       app: :cache_me_if_you_can,
-      version: "0.1.0",
+      version: "0.1.1",
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       deps: deps(),

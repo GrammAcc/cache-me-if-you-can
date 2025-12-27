@@ -178,6 +178,7 @@ defmodule CacheMeIfYouCan.LiveViewCache do
   import Phoenix.LiveView, only: [on_mount: 1, connected?: 1]
   import Phoenix.Component, only: [assign: 3, assign_new: 3]
   alias Phoenix.LiveView.Socket
+  require Logger
 
   @doc """
   Guard to check that the socket has a reactive cache configured.
@@ -215,7 +216,7 @@ defmodule CacheMeIfYouCan.LiveViewCache do
   def assign_cached(socket, key, value) do
     socket
     |> assign(key, value)
-    |> bust_cache(key)
+    |> bust_cache(key, true)
   end
 
   @doc """
@@ -298,7 +299,7 @@ defmodule CacheMeIfYouCan.LiveViewCache do
       socket
       |> assign_new(key, fun)
       |> assign_default_cached_value(key)
-      |> bust_cache(key)
+      |> bust_cache(key, false)
     else
       socket
       |> assign_new(key, fun)
@@ -330,12 +331,28 @@ defmodule CacheMeIfYouCan.LiveViewCache do
     rc.cb.(socket)
   end
 
-  defp bust_cache(socket, dep_key) when is_reactive(socket) and is_atom(dep_key) do
+  defp bust_cache(socket, dep_key, warn_on_incomplete_deps?)
+       when is_reactive(socket) and is_atom(dep_key) do
     socket
     |> get_caches_for_dep(dep_key)
     |> Enum.filter(fn rc ->
       # Only attempt to bust caches that have all deps fully populated in the assigns.
-      !Enum.find(rc.deps, fn dep -> !Map.has_key?(socket.assigns, dep) end)
+      missing_deps = Enum.filter(rc.deps, fn dep -> !Map.has_key?(socket.assigns, dep) end)
+
+      case missing_deps do
+        [] ->
+          true
+
+        missing ->
+          if warn_on_incomplete_deps? do
+            Logger.warning(
+              "Attempted to run callback for cache key #{inspect(rc.key)} with uninitialized deps #{inspect(missing)}. Skipping..."
+            )
+          end
+
+          # Filter out the cache key with uninitialized deps.
+          false
+      end
     end)
     |> Enum.reduce(socket, fn rc, acc -> rc.cb.(acc) end)
   end
