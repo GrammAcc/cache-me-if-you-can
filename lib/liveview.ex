@@ -46,17 +46,17 @@ defmodule CacheMeIfYouCan.LiveViewCache do
         key: :user_list,
         default_value: [],
         deps: [:sort_order, :page_no, :page_size, :filters],
-        cb: &__MODULE__.refresh_user_list/1,
+        cb: &__MODULE__.refresh_data/2,
       ]
       @reactive_cache [
         key: :page_count,
         default_value: 1,
         deps: [:page_size, :filters],
-        cb: &__MODULE__.refresh_page_count/1,
+        cb: &__MODULE__.refresh_data/2,
       ]
 
       # Callback to compute the :user_list cached assign.
-      def refresh_user_list(socket) when is_reactive(socket) do
+      def refresh_data(socket, :user_list) when is_reactive(socket) do
         %{filters: filters} = socket.assigns
         %{sort_order: sort_order} = socket.assigns
         %{page_no: page_no, page_size: page_size} = socket.assigns
@@ -75,7 +75,7 @@ defmodule CacheMeIfYouCan.LiveViewCache do
       end
 
       # Callback to compute the :page_count cached assign.
-      def refresh_page_count(socket) when is_reactive(socket) do
+      def refresh_data(socket, :page_count) when is_reactive(socket) do
         %{filters: filters, page_size: page_size} = socket.assigns
 
         start_async(socket, :fetch_page_count, fn ->
@@ -200,8 +200,8 @@ defmodule CacheMeIfYouCan.LiveViewCache do
   end
 
   @doc """
-  Wraps `Phoenix.Component.assign/3` to automatically bust the cache for any
-  assigns in the `t:reactive_socket/0` that depend on the `key` being assigned.
+  Wraps `Phoenix.Component.assign/3` to automatically bust the cache for any assigns in the
+  `t:CacheMeIfYouCan.ReactiveCache.reactive_socket/0` that depend on the `key` being assigned.
 
   ## Examples
 
@@ -211,8 +211,12 @@ defmodule CacheMeIfYouCan.LiveViewCache do
     end
   ```
   """
-  @spec assign_cached(socket :: reactive_socket(), key :: atom(), value :: term()) ::
-          reactive_socket()
+  @spec assign_cached(
+          socket :: CacheMeIfYouCan.ReactiveCache.reactive_socket(),
+          key :: atom(),
+          value :: term()
+        ) ::
+          CacheMeIfYouCan.ReactiveCache.reactive_socket()
   def assign_cached(socket, key, value) do
     socket
     |> assign(key, value)
@@ -220,8 +224,8 @@ defmodule CacheMeIfYouCan.LiveViewCache do
   end
 
   @doc """
-  Wraps `Phoenix.Component.assign_new/3` to automatically bust the cache for any
-  assigns in the `t:reactive_socket/0` that depend on the `key` being assigned.
+  Wraps `Phoenix.Component.assign_new/3` to automatically bust the cache for any assigns in the
+  `t:CacheMeIfYouCan.ReactiveCache.reactive_socket/0` that depend on the `key` being assigned.
 
   This function adds some QoL to Phoenix's assign_new function for use in the
   `c:Phoenix.LiveView.mount/3` callback. It checks the socket is connected
@@ -262,8 +266,9 @@ defmodule CacheMeIfYouCan.LiveViewCache do
     end
   ```
 
-  This works best if the `t:reactive_callback/0` functions configured in the
-  `t:reactive_socket/0` are async, which is generally always preferable.
+  This works best if the `t:CacheMeIfYouCan.ReactiveCache.reactive_callback/0` functions configured
+  in the `t:CacheMeIfYouCan.ReactiveCache.reactive_socket/0` are async, which is generally always
+  preferable.
 
   > #### Note on Streams {: .info}
   >
@@ -292,8 +297,12 @@ defmodule CacheMeIfYouCan.LiveViewCache do
     end
   ```
   """
-  @spec assign_new_cached(socket :: reactive_socket(), key :: atom(), fun :: (-> term())) ::
-          reactive_socket()
+  @spec assign_new_cached(
+          socket :: CacheMeIfYouCan.ReactiveCache.reactive_socket(),
+          key :: atom(),
+          fun :: (-> term())
+        ) ::
+          CacheMeIfYouCan.ReactiveCache.reactive_socket()
   def assign_new_cached(socket, key, fun) when is_reactive(socket) and is_atom(key) do
     if connected?(socket) do
       socket
@@ -311,7 +320,8 @@ defmodule CacheMeIfYouCan.LiveViewCache do
   Forces recomputation of the specified reactive assign.
 
   This can be used to manually trigger a refresh of a particular assign from a module
-  that doesn't hold a reference to the `t:reactive_callback/0` configured to update it.
+  that doesn't hold a reference to the `t:CacheMeIfYouCan.ReactiveCache.reactive_callback/0`
+  configured to update it.
 
   ## Examples
 
@@ -321,14 +331,20 @@ defmodule CacheMeIfYouCan.LiveViewCache do
       end
     ```
   """
-  @spec invalidate_cache(socket :: reactive_socket(), cache_key :: atom()) :: reactive_socket()
+  @spec invalidate_cache(
+          socket :: CacheMeIfYouCan.ReactiveCache.reactive_socket(),
+          cache_key :: atom()
+        ) :: CacheMeIfYouCan.ReactiveCache.reactive_socket()
   def invalidate_cache(socket, cache_key) when is_reactive(socket) and is_atom(cache_key) do
     rc =
       socket
       |> extract_reactive_cache()
       |> Enum.find(fn rc -> rc.key == cache_key end)
 
-    rc.cb.(socket)
+    case rc.cb do
+      cb when is_function(cb, 1) -> cb.(socket)
+      cb when is_function(cb, 2) -> cb.(socket, rc.key)
+    end
   end
 
   defp bust_cache(socket, dep_key, warn_on_incomplete_deps?)
@@ -354,7 +370,10 @@ defmodule CacheMeIfYouCan.LiveViewCache do
           false
       end
     end)
-    |> Enum.reduce(socket, fn rc, acc -> rc.cb.(acc) end)
+    |> Enum.reduce(socket, fn
+      rc, acc when is_function(rc.cb, 1) -> rc.cb.(acc)
+      rc, acc when is_function(rc.cb, 2) -> rc.cb.(acc, rc.key)
+    end)
   end
 
   defp assign_default_cached_value(socket, dep_key) when is_reactive(socket) and is_atom(dep_key) do
@@ -394,7 +413,4 @@ defmodule CacheMeIfYouCan.LiveViewCache do
       end
     end
   end
-
-  @type reactive_socket() :: %Socket{assigns: %{__reactive_cache__: list()}}
-  @type reactive_callback() :: (reactive_socket() -> reactive_socket())
 end

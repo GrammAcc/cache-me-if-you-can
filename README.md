@@ -11,7 +11,7 @@ Add `:cache_me_if_you_can` to your list of dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:cache_me_if_you_can, "~> 0.1"}
+    {:cache_me_if_you_can, "~> 0.2"}
   ]
 end
 ```
@@ -27,6 +27,9 @@ by using the `CacheMeIfYouCan.LiveViewCache.assign_cached/3` function.
 
 This allows complete control over which events trigger a recomputation since we can always use the
 `Phoenix.Component.assign/3` function to assign a dependency without triggering a recomputation.
+
+See the documentation for the `CacheMeIfYouCan.ReactiveCache` struct module for a detailed
+explanation of how to use the `@reactive_cache` module attribute.
 
 ## Performance
 
@@ -44,6 +47,7 @@ the updates in the background.
 
 ## Quickstart Example
 
+
 ```elixir
 defmodule MyApp.UsersLive do
   @moduledoc """
@@ -54,22 +58,27 @@ defmodule MyApp.UsersLive do
   """
 
   use Phoenix.LiveView
+
+  # We have to `use` the `LiveViewCache` in order to initialize the `@reactive_cache`s.
+  # This must come after the `use Phoenix.LiveView` call or the on_mount hook will not be registered.
   use CacheMeIfYouCan.LiveViewCache
 
+  # Configure the cached/computed properties and their deps at compile-time.
   @reactive_cache [
     key: :user_list,
     default_value: [],
     deps: [:sort_order, :page_no, :page_size, :filters],
-    cb: &__MODULE__.refresh_user_list/1,
+    cb: &__MODULE__.refresh_data/2,
   ]
   @reactive_cache [
     key: :page_count,
     default_value: 1,
     deps: [:page_size, :filters],
-    cb: &__MODULE__.refresh_page_count/1,
+    cb: &__MODULE__.refresh_data/2,
   ]
 
-  def refresh_user_list(socket) when is_reactive(socket) do
+  # Callback to compute the :user_list cached assign.
+  def refresh_data(socket, :user_list) when is_reactive(socket) do
     %{filters: filters} = socket.assigns
     %{sort_order: sort_order} = socket.assigns
     %{page_no: page_no, page_size: page_size} = socket.assigns
@@ -87,7 +96,8 @@ defmodule MyApp.UsersLive do
     end)
   end
 
-  def refresh_page_count(socket) when is_reactive(socket) do
+  # Callback to compute the :page_count cached assign.
+  def refresh_data(socket, :page_count) when is_reactive(socket) do
     %{filters: filters, page_size: page_size} = socket.assigns
 
     start_async(socket, :fetch_page_count, fn ->
@@ -121,6 +131,8 @@ defmodule MyApp.UsersLive do
     updated_socket =
       if socket.assigns.page_no > total_page_count do
         socket
+        # We use `assign_cached/3` for the `:page_no` here so that it
+        # will keep the `:user_list` up to date as well.
         |> assign_cached(:page_no, total_page_count)
         |> assign(:page_count, total_page_count)
       else
@@ -135,6 +147,7 @@ defmodule MyApp.UsersLive do
   def mount(_params, _session, socket) do
     mounted_socket =
       socket
+      # Helper function to initialize the cached properties after assigning their deps.
       |> assign_new_cached(:filters, fn -> [] end)
       |> assign_new_cached(:sort_order, fn -> :asc end)
       |> assign_new_cached(:page_no, fn -> 1 end)
@@ -145,6 +158,8 @@ defmodule MyApp.UsersLive do
 
   @impl true
   def handle_params(params, _uri, socket) do
+    # Computed properties allow us to keep the `:user_list` updated with simple
+    # declarative assigns from the GET params.
     updated_socket =
       socket
       |> parse_params(params, "sort", :sort_order)
